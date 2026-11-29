@@ -16,8 +16,11 @@ import {
   PieChart,
   Settings,
   Plus,
-  LogOut
+  LogOut,
+  Sun,
+  Moon,
 } from 'lucide-react'
+import { useTheme } from '../context/ThemeContext'
 
 const personalFinance = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -41,6 +44,7 @@ const tradingManagement = [
 
 export default function Layout() {
   const navigate = useNavigate()
+  const { darkMode, toggleDarkMode } = useTheme()
 
   const handleLogout = () => {
     localStorage.removeItem('token')
@@ -48,17 +52,17 @@ export default function Layout() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex transition-colors">
       {/* ===== Desktop Sidebar ===== */}
-      <aside className="hidden md:flex md:w-64 flex-col bg-white border-r border-slate-200 fixed h-full z-20">
+      <aside className="hidden md:flex md:w-64 flex-col bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 fixed h-full z-20 transition-colors">
         {/* Logo */}
-        <div className="p-5 border-b border-slate-100">
+        <div className="p-5 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 bg-emerald-600 rounded-lg flex items-center justify-center">
               <span className="text-white font-bold text-sm">M</span>
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-800 leading-tight">MoneyFlow</h1>
+              <h1 className="text-base font-bold text-slate-800 dark:text-white leading-tight">MoneyFlow</h1>
             </div>
           </div>
         </div>
@@ -76,8 +80,8 @@ export default function Layout() {
                 className={({ isActive }) =>
                   `flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                     isActive
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
                   }`
                 }
               >
@@ -88,7 +92,7 @@ export default function Layout() {
           </div>
 
           {/* TRADING MANAGEMENT */}
-          <p className="px-3 mb-2 text-[11px] font-semibold tracking-wider text-emerald-600 uppercase">
+          <p className="px-3 mb-2 text-[11px] font-semibold tracking-wider text-emerald-600 dark:text-emerald-400 uppercase">
             Trading Management
           </p>
           <div className="space-y-0.5 mb-6">
@@ -99,8 +103,8 @@ export default function Layout() {
                 className={({ isActive }) =>
                   `flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                     isActive
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
                   }`
                 }
               >
@@ -111,24 +115,34 @@ export default function Layout() {
           </div>
         </nav>
 
-        {/* Settings + Logout */}
-        <div className="p-3 border-t border-slate-100 space-y-0.5">
+        {/* Settings + Dark Mode + Logout */}
+        <div className="p-3 border-t border-slate-100 dark:border-slate-800 space-y-0.5">
+          {/* Dark Mode Toggle */}
+          <button
+            onClick={toggleDarkMode}
+            className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors"
+          >
+            {darkMode ? <Sun size={17} /> : <Moon size={17} />}
+            {darkMode ? 'Light Mode' : 'Dark Mode'}
+          </button>
+
           <NavLink
             to="/settings"
             className={({ isActive }) =>
               `flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
                 isActive
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
               }`
             }
           >
             <Settings size={17} />
             Settings
           </NavLink>
+
           <button
             onClick={handleLogout}
-            className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-red-50 hover:text-red-600 transition-colors"
+            className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-400 transition-colors"
           >
             <LogOut size={17} />
             Logout
@@ -139,16 +153,21 @@ export default function Layout() {
       {/* ===== Main Content ===== */}
       <div className="flex-1 md:ml-64 flex flex-col min-h-screen">
         {/* Mobile top bar */}
-        <header className="md:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-10">
+        <header className="md:hidden bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between sticky top-0 z-10 transition-colors">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 bg-emerald-600 rounded-md flex items-center justify-center">
               <span className="text-white font-bold text-xs">M</span>
             </div>
-            <h1 className="text-base font-bold text-slate-800">MoneyFlow</h1>
+            <h1 className="text-base font-bold text-slate-800 dark:text-white">MoneyFlow</h1>
           </div>
-          <button onClick={handleLogout} className="text-slate-500">
-            <LogOut size={20} />
-          </button>
+          <div className="flex items-center gap-3">
+            <button onClick={toggleDarkMode} className="text-slate-500 dark:text-slate-400">
+              {darkMode ? <Sun size={20} /> : <Moon size={20} />}
+            </button>
+            <button onClick={handleLogout} className="text-slate-500 dark:text-slate-400">
+              <LogOut size={20} />
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6">
@@ -157,7 +176,7 @@ export default function Layout() {
       </div>
 
       {/* ===== Mobile Bottom Navigation ===== */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex justify-around py-2 z-20">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex justify-around py-2 z-20 transition-colors">
         {[
           personalFinance[0],
           personalFinance[1],
@@ -170,7 +189,9 @@ export default function Layout() {
             to={to}
             className={({ isActive }) =>
               `flex flex-col items-center gap-0.5 px-1 py-1 text-[10px] ${
-                isActive ? 'text-emerald-600' : 'text-slate-500'
+                isActive
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-slate-500 dark:text-slate-400'
               }`
             }
           >
