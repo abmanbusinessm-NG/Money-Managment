@@ -84,16 +84,15 @@ export default function Goals() {
     setShowModal(true)
   }
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this goal?')) return
-    try {
-      await axios.delete(`${API}/${id}`)
-      setGoals((prev) => prev.filter((g) => g._id !== id))
-    } catch (err) {
-      console.error(err)
-      alert('Failed to delete goal')
-    }
+const handleDelete = async (id) => {
+  try {
+    await axios.delete(`${API}/${id}`)
+    setGoals((prev) => prev.filter((g) => g._id !== id))
+  } catch (err) {
+    console.error(err)
+    alert('Failed to delete goal')
   }
+}
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value })
