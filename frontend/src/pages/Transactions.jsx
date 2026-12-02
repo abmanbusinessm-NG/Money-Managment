@@ -525,11 +525,6 @@ export default function Transactions() {
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
       {/* Total Made */}
       <div className="relative overflow-hidden rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 p-5">
-        <div className="absolute right-3 top-3 text-emerald-200 dark:text-emerald-800">
-          <svg width="40" height="40" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
-          </svg>
-        </div>
         <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">Total Made</p>
         <p className="text-3xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
           +{formatMoney(
@@ -543,11 +538,6 @@ export default function Transactions() {
 
       {/* Total Lost */}
       <div className="relative overflow-hidden rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-5">
-        <div className="absolute right-3 top-3 text-red-200 dark:text-red-800">
-          <svg width="40" height="40" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
-          </svg>
-        </div>
         <p className="text-sm font-medium text-red-700 dark:text-red-400">Total Lost</p>
         <p className="text-3xl font-bold text-red-600 dark:text-red-400 mt-1">
           -{formatMoney(
@@ -561,11 +551,6 @@ export default function Transactions() {
 
       {/* Net Result */}
       <div className="relative overflow-hidden rounded-2xl bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 p-5">
-        <div className="absolute right-3 top-3 text-blue-200 dark:text-blue-800">
-          <svg width="40" height="40" fill="currentColor" viewBox="0 0 24 24">
-            <path d="M16 6l2.29 2.29-4.88 4.88-4-4L2 16.59 3.41 18l6-6 4 4 6.3-6.29L22 12V6z"/>
-          </svg>
-        </div>
         <p className="text-sm font-medium text-blue-700 dark:text-blue-400">Net Result</p>
         <p className={`text-3xl font-bold mt-1 ${
           (() => {
@@ -593,102 +578,95 @@ export default function Transactions() {
       </div>
     </div>
 
-    {/* Category Breakdown */}
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-      {/* Waste Categories */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5">
-        <h3 className="font-semibold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-red-500"></span>
-          Waste by Reason
-        </h3>
-        {(() => {
-          const yearExpenses = {}
-          transactions
-            .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'expense')
-            .forEach((t) => {
-              yearExpenses[t.category] = (yearExpenses[t.category] || 0) + Math.abs(t.amount)
-            })
+    {/* ===== TRADE SECTION (Separate) ===== */}
+    <div className="rounded-2xl border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-900/20 p-5">
+      <h3 className="font-semibold text-violet-800 dark:text-violet-300 mb-4 flex items-center gap-2">
+        <span className="w-2.5 h-2.5 rounded-full bg-violet-500"></span>
+        Trade Based (This Year)
+      </h3>
 
-          const total = Object.values(yearExpenses).reduce((a, b) => a + b, 0)
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {/* Trade Income */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-violet-100 dark:border-violet-800">
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Trade Income</p>
+          <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
+            +{formatMoney(
+              transactions
+                .filter((t) => 
+                  new Date(t.date).getFullYear() === year && 
+                  t.type === 'income' && 
+                  t.category === 'Trade'
+                )
+                .reduce((sum, t) => sum + t.amount, 0)
+            )}
+          </p>
+        </div>
 
-          if (Object.keys(yearExpenses).length === 0) {
-            return <p className="text-sm text-slate-500 dark:text-slate-400">No expenses this year</p>
-          }
+        {/* Trade Expenses */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-violet-100 dark:border-violet-800">
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Trade Expenses</p>
+          <p className="text-xl font-bold text-red-600 dark:text-red-400">
+            -{formatMoney(
+              transactions
+                .filter((t) => 
+                  new Date(t.date).getFullYear() === year && 
+                  t.type === 'expense' && 
+                  t.category === 'Trade'
+                )
+                .reduce((sum, t) => sum + Math.abs(t.amount), 0)
+            )}
+          </p>
+        </div>
 
-          return (
-            <div className="space-y-3">
-              {Object.entries(yearExpenses)
-                .sort((a, b) => b[1] - a[1])
-                .map(([cat, amount]) => {
-                  const percent = total > 0 ? Math.round((amount / total) * 100) : 0
-                  return (
-                    <div key={cat}>
-                      <div className="flex items-center justify-between text-sm mb-1">
-                        <span className="text-slate-600 dark:text-slate-300">{cat}</span>
-                        <span className="font-medium text-red-600 dark:text-red-400">
-                          -{formatMoney(amount)} ({percent}%)
-                        </span>
-                      </div>
-                      <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-red-500 rounded-full"
-                          style={{ width: `${percent}%` }}
-                        />
-                      </div>
-                    </div>
-                  )
-                })}
-            </div>
-          )
-        })()}
+        {/* Trade Net */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-violet-100 dark:border-violet-800">
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Trade Net</p>
+          <p className={`text-xl font-bold ${
+            (() => {
+              const income = transactions
+                .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'income' && t.category === 'Trade')
+                .reduce((sum, t) => sum + t.amount, 0)
+              const expense = transactions
+                .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'expense' && t.category === 'Trade')
+                .reduce((sum, t) => sum + Math.abs(t.amount), 0)
+              return income - expense >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
+            })()
+          }`}>
+            {(() => {
+              const income = transactions
+                .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'income' && t.category === 'Trade')
+                .reduce((sum, t) => sum + t.amount, 0)
+              const expense = transactions
+                .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'expense' && t.category === 'Trade')
+                .reduce((sum, t) => sum + Math.abs(t.amount), 0)
+              const net = income - expense
+              return (net >= 0 ? '+' : '-') + formatMoney(net)
+            })()}
+          </p>
+        </div>
       </div>
+    </div>
 
-      {/* Income Categories */}
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-5">
-        <h3 className="font-semibold text-slate-800 dark:text-white mb-4 flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-          Income by Reason
-        </h3>
-        {(() => {
-          const yearIncome = {}
-          transactions
-            .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'income')
-            .forEach((t) => {
-              yearIncome[t.category] = (yearIncome[t.category] || 0) + t.amount
-            })
+    {/* ===== FOOD ONLY WASTE ===== */}
+    <div className="rounded-2xl border border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-900/20 p-5">
+      <h3 className="font-semibold text-orange-800 dark:text-orange-300 mb-4 flex items-center gap-2">
+        <span className="w-2.5 h-2.5 rounded-full bg-orange-500"></span>
+        Food Waste Only (This Year)
+      </h3>
 
-          const total = Object.values(yearIncome).reduce((a, b) => a + b, 0)
-
-          if (Object.keys(yearIncome).length === 0) {
-            return <p className="text-sm text-slate-500 dark:text-slate-400">No income this year</p>
-          }
-
-          return (
-            <div className="space-y-3">
-              {Object.entries(yearIncome)
-                .sort((a, b) => b[1] - a[1])
-                .map(([cat, amount]) => {
-                  const percent = total > 0 ? Math.round((amount / total) * 100) : 0
-                  return (
-                    <div key={cat}>
-                      <div className="flex items-center justify-between text-sm mb-1">
-                        <span className="text-slate-600 dark:text-slate-300">{cat}</span>
-                        <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                          +{formatMoney(amount)} ({percent}%)
-                        </span>
-                      </div>
-                      <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-emerald-500 rounded-full"
-                          style={{ width: `${percent}%` }}
-                        />
-                      </div>
-                    </div>
-                  )
-                })}
-            </div>
-          )
-        })()}
+      <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-orange-100 dark:border-orange-800">
+        <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Total Spent on Food</p>
+        <p className="text-2xl font-bold text-orange-600 dark:text-orange-400">
+          -{formatMoney(
+            transactions
+              .filter((t) => 
+                new Date(t.date).getFullYear() === year && 
+                t.type === 'expense' && 
+                t.category === 'Food'
+              )
+              .reduce((sum, t) => sum + Math.abs(t.amount), 0)
+          )}
+        </p>
       </div>
     </div>
   </div>
