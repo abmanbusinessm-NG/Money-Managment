@@ -1,5 +1,19 @@
+# Dependencies
 node_modules/
-.env
-.DS_Store
-*.log
+
+# Build
 dist/
+build/
+
+# Environment variables (very important)
+.env
+backend/.env
+frontend/.env
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,25 +9,12 @@ import {
   Pencil,
   Trash2,
 } from 'lucide-react'
+import axios from 'axios'
+
+const API = 'http://localhost:5000/api/transactions'
 
 const EXPENSE_CATEGORIES = ['Trade', 'Food', 'Shopping', 'Unwanted Wastage', 'Others']
 const INCOME_CATEGORIES = ['Trade', 'Family', 'Others']
-
-const mockTransactions = [
-  { id: 1, title: 'Salary', category: 'Family', amount: 4200, type: 'income', date: '2026-11-28', note: 'Monthly salary' },
-  { id: 2, title: 'Rent', category: 'Others', amount: -1450, type: 'expense', date: '2026-11-27', note: 'November rent' },
-  { id: 3, title: 'Groceries', category: 'Food', amount: -86, type: 'expense', date: '2026-11-26', note: 'Weekly groceries' },
-  { id: 4, title: 'Fuel', category: 'Others', amount: -55, type: 'expense', date: '2026-11-25', note: 'Petrol' },
-  { id: 5, title: 'Freelance', category: 'Trade', amount: 650, type: 'income', date: '2026-11-24', note: 'Client project' },
-  { id: 6, title: 'Netflix', category: 'Unwanted Wastage', amount: -15, type: 'expense', date: '2026-11-20', note: 'Subscription' },
-  { id: 7, title: 'Electricity', category: 'Others', amount: -95, type: 'expense', date: '2026-11-18', note: 'Bill' },
-  { id: 8, title: 'Restaurant', category: 'Food', amount: -42, type: 'expense', date: '2026-11-15', note: 'Dinner' },
-  { id: 9, title: 'Uber', category: 'Others', amount: -18, type: 'expense', date: '2026-11-12', note: 'Trip' },
-  { id: 10, title: 'Amazon', category: 'Shopping', amount: -67, type: 'expense', date: '2026-11-10', note: 'Headphones' },
-  { id: 11, title: 'Trading Profit', category: 'Trade', amount: 320, type: 'income', date: '2026-11-05', note: 'Prop payout' },
-  { id: 12, title: 'Coffee', category: 'Unwanted Wastage', amount: -12, type: 'expense', date: '2026-11-04', note: 'Coffee shop' },
-  { id: 13, title: 'Gym', category: 'Others', amount: -45, type: 'expense', date: '2026-11-05', note: 'Membership' },
-]
 
 function formatMoney(value) {
   return new Intl.NumberFormat('en-US', {
@@ -49,9 +36,10 @@ export default function Transactions() {
   const today = new Date()
   const [currentDate, setCurrentDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1))
   const [selectedDay, setSelectedDay] = useState(null)
-  const [transactions, setTransactions] = useState(mockTransactions)
+  const [transactions, setTransactions] = useState([])
+  const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
-  const [editingId, setEditingId] = useState(null) // null = create, number = edit
+  const [editingId, setEditingId] = useState(null)
 
   const [form, setForm] = useState({
     type: 'expense',
@@ -65,6 +53,23 @@ export default function Transactions() {
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
   const monthName = currentDate.toLocaleString('default', { month: 'long' })
+
+  // Load transactions from backend
+  const fetchTransactions = async () => {
+    try {
+      setLoading(true)
+      const res = await axios.get(API)
+      setTransactions(res.data)
+    } catch (err) {
+      console.error('Failed to load transactions:', err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchTransactions()
+  }, [])
 
   const monthTransactions = useMemo(() => {
     return transactions.filter((t) => {
@@ -165,21 +170,26 @@ export default function Transactions() {
   }
 
   const openEditModal = (tx) => {
-    setEditingId(tx.id)
+    setEditingId(tx._id)
     setForm({
       type: tx.type,
       title: tx.title,
       category: tx.category,
       amount: Math.abs(tx.amount).toString(),
       note: tx.note || '',
-      date: tx.date,
+      date: tx.date ? tx.date.split('T')[0] : today.toISOString().split('T')[0],
     })
     setShowModal(true)
   }
 
-  const handleDelete = (id) => {
-    if (window.confirm('Are you sure you want to delete this transaction?')) {
-      setTransactions((prev) => prev.filter((t) => t.id !== id))
+  const handleDelete = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this transaction?')) return
+    try {
+      await axios.delete(`${API}/${id}`)
+      setTransactions((prev) => prev.filter((t) => t._id !== id))
+    } catch (err) {
+      console.error('Delete failed:', err)
+      alert('Failed to delete transaction')
     }
   }
 
@@ -196,7 +206,7 @@ export default function Transactions() {
     }
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     if (!form.title || !form.amount || !form.category) return
 
@@ -205,39 +215,39 @@ export default function Transactions() {
         ? -Math.abs(Number(form.amount))
         : Math.abs(Number(form.amount))
 
-    if (editingId) {
-      // Update existing
-      setTransactions((prev) =>
-        prev.map((t) =>
-          t.id === editingId
-            ? {
-                ...t,
-                title: form.title,
-                category: form.category,
-                amount,
-                type: form.type,
-                date: form.date,
-                note: form.note,
-              }
-            : t
-        )
-      )
-    } else {
-      // Create new
-      const newTx = {
-        id: Date.now(),
-        title: form.title,
-        category: form.category,
-        amount,
-        type: form.type,
-        date: form.date,
-        note: form.note,
-      }
-      setTransactions((prev) => [newTx, ...prev])
+    const payload = {
+      title: form.title,
+      type: form.type,
+      amount,
+      category: form.category,
+      date: form.date,
+      note: form.note,
     }
 
-    setShowModal(false)
-    resetForm()
+    try {
+      if (editingId) {
+        const res = await axios.put(`${API}/${editingId}`, payload)
+        setTransactions((prev) =>
+          prev.map((t) => (t._id === editingId ? res.data : t))
+        )
+      } else {
+        const res = await axios.post(API, payload)
+        setTransactions((prev) => [res.data, ...prev])
+      }
+      setShowModal(false)
+      resetForm()
+    } catch (err) {
+      console.error('Save failed:', err)
+      alert('Failed to save transaction. Is the backend running?')
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <p className="text-slate-500 dark:text-slate-400">Loading transactions...</p>
+      </div>
+    )
   }
 
   return (
@@ -399,7 +409,7 @@ export default function Transactions() {
           <div className="space-y-2">
             {selectedDayData.items.map((tx) => (
               <div
-                key={tx.id}
+                key={tx._id}
                 className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 group"
               >
                 <div className="flex items-center gap-3">
@@ -433,8 +443,7 @@ export default function Transactions() {
                     {formatMoney(tx.amount)}
                   </p>
 
-                  {/* Edit & Delete buttons */}
-                  <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
+                  <div className="flex items-center gap-1">
                     <button
                       onClick={() => openEditModal(tx)}
                       className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 hover:text-blue-500"
@@ -443,7 +452,7 @@ export default function Transactions() {
                       <Pencil size={15} />
                     </button>
                     <button
-                      onClick={() => handleDelete(tx.id)}
+                      onClick={() => handleDelete(tx._id)}
                       className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 hover:text-red-500"
                       title="Delete"
                     >
@@ -457,7 +466,7 @@ export default function Transactions() {
         </div>
       )}
 
-      {/* Monthly Report by Reason */}
+      {/* Monthly Report */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
           <h3 className="font-semibold text-slate-800 dark:text-white mb-4">Waste by Reason (This Month)</h3>
@@ -519,7 +528,6 @@ export default function Transactions() {
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              {/* Type Toggle */}
               <div className="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-1">
                 <button
                   type="button"
@@ -537,7 +545,6 @@ export default function Transactions() {
                 </button>
               </div>
 
-              {/* Category */}
               <div>
                 <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                   Reason / Category

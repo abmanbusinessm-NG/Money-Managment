@@ -1,15 +1,15 @@
 import express from 'express'
-import { protect } from '../middleware/auth.js'
 import Transaction from '../models/Transaction.js'
 
 const router = express.Router()
 
-router.use(protect)
+// Temporary fixed user id (we will replace this later with real login)
+const TEMP_USER_ID = '000000000000000000000001'
 
-// GET all transactions of the logged-in user
+// GET all transactions
 router.get('/', async (req, res) => {
   try {
-    const transactions = await Transaction.find({ user: req.user.id }).sort({ date: -1 })
+    const transactions = await Transaction.find({ user: TEMP_USER_ID }).sort({ date: -1 })
     res.json(transactions)
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message })
@@ -22,7 +22,7 @@ router.post('/', async (req, res) => {
     const { title, type, amount, category, date, note } = req.body
 
     const transaction = await Transaction.create({
-      user: req.user.id,
+      user: TEMP_USER_ID,
       title,
       type,
       amount,
@@ -46,11 +46,6 @@ router.put('/:id', async (req, res) => {
       return res.status(404).json({ message: 'Transaction not found' })
     }
 
-    // Make sure the transaction belongs to the logged-in user
-    if (transaction.user.toString() !== req.user.id) {
-      return res.status(401).json({ message: 'Not authorized' })
-    }
-
     const updated = await Transaction.findByIdAndUpdate(
       req.params.id,
       req.body,
@@ -70,10 +65,6 @@ router.delete('/:id', async (req, res) => {
 
     if (!transaction) {
       return res.status(404).json({ message: 'Transaction not found' })
-    }
-
-    if (transaction.user.toString() !== req.user.id) {
-      return res.status(401).json({ message: 'Not authorized' })
     }
 
     await transaction.deleteOne()

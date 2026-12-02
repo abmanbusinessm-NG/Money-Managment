@@ -22,7 +22,7 @@ app.use(cors())
 app.use(express.json())
 
 // Connect Database
-connectDB()
+await connectDB()
 
 // API Routes
 app.use('/api/auth', authRoutes)
