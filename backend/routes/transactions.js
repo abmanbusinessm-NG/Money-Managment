@@ -1,30 +1,86 @@
 import express from 'express'
 import { protect } from '../middleware/auth.js'
-// import Transaction from '../models/Transaction.js'
+import Transaction from '../models/Transaction.js'
 
 const router = express.Router()
 
 router.use(protect)
 
-// GET    /api/transactions   (support query: month, year, account, category, type)
-// POST   /api/transactions
-// PUT    /api/transactions/:id
-// DELETE /api/transactions/:id
-
-router.get('/', (req, res) => {
-  res.status(501).json({ message: 'Get transactions - implement me' })
+// GET all transactions of the logged-in user
+router.get('/', async (req, res) => {
+  try {
+    const transactions = await Transaction.find({ user: req.user.id }).sort({ date: -1 })
+    res.json(transactions)
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message })
+  }
 })
 
-router.post('/', (req, res) => {
-  res.status(501).json({ message: 'Create transaction - implement me' })
+// CREATE a new transaction
+router.post('/', async (req, res) => {
+  try {
+    const { title, type, amount, category, date, note } = req.body
+
+    const transaction = await Transaction.create({
+      user: req.user.id,
+      title,
+      type,
+      amount,
+      category,
+      date: date || Date.now(),
+      note: note || '',
+    })
+
+    res.status(201).json(transaction)
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message })
+  }
 })
 
-router.put('/:id', (req, res) => {
-  res.status(501).json({ message: 'Update transaction - implement me' })
+// UPDATE a transaction
+router.put('/:id', async (req, res) => {
+  try {
+    const transaction = await Transaction.findById(req.params.id)
+
+    if (!transaction) {
+      return res.status(404).json({ message: 'Transaction not found' })
+    }
+
+    // Make sure the transaction belongs to the logged-in user
+    if (transaction.user.toString() !== req.user.id) {
+      return res.status(401).json({ message: 'Not authorized' })
+    }
+
+    const updated = await Transaction.findByIdAndUpdate(
+      req.params.id,
+      req.body,
+      { new: true }
+    )
+
+    res.json(updated)
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message })
+  }
 })
 
-router.delete('/:id', (req, res) => {
-  res.status(501).json({ message: 'Delete transaction - implement me' })
+// DELETE a transaction
+router.delete('/:id', async (req, res) => {
+  try {
+    const transaction = await Transaction.findById(req.params.id)
+
+    if (!transaction) {
+      return res.status(404).json({ message: 'Transaction not found' })
+    }
+
+    if (transaction.user.toString() !== req.user.id) {
+      return res.status(401).json({ message: 'Not authorized' })
+    }
+
+    await transaction.deleteOne()
+    res.json({ message: 'Transaction deleted' })
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message })
+  }
 })
 
 export default router
