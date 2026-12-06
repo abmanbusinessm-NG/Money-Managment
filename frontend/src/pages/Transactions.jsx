@@ -9,9 +9,8 @@ import {
   Pencil,
   Trash2,
 } from 'lucide-react'
-import axios from 'axios'
 
-const API = 'http://localhost:5000/api/transactions'
+const STORAGE_KEY = 'moneyflow_transactions'
 
 const EXPENSE_CATEGORIES = ['Trade', 'Food', 'Shopping', 'Unwanted Wastage', 'Others']
 const INCOME_CATEGORIES = ['Trade', 'Family', 'Others']
@@ -32,12 +31,25 @@ function getFirstDayOfMonth(year, month) {
   return new Date(year, month, 1).getDay()
 }
 
+function loadTransactions() {
+  try {
+    const data = localStorage.getItem(STORAGE_KEY)
+    return data ? JSON.parse(data) : []
+  } catch {
+    return []
+  }
+}
+
+function saveTransactions(list) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
+}
+
 export default function Transactions() {
   const today = new Date()
   const [currentDate, setCurrentDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1))
   const [selectedDay, setSelectedDay] = useState(null)
   const [transactions, setTransactions] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [transactionsLoaded, setTransactionsLoaded] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [editingId, setEditingId] = useState(null)
 
@@ -50,26 +62,21 @@ export default function Transactions() {
     date: today.toISOString().split('T')[0],
   })
 
+  // Load from localStorage when page opens
+  useEffect(() => {
+    setTransactions(loadTransactions())
+    setTransactionsLoaded(true)
+  }, [])
+
+  // Save to localStorage whenever transactions change
+  useEffect(() => {
+    if (!transactionsLoaded) return
+    saveTransactions(transactions)
+  }, [transactions, transactionsLoaded])
+
   const year = currentDate.getFullYear()
   const month = currentDate.getMonth()
   const monthName = currentDate.toLocaleString('default', { month: 'long' })
-
-  // Load transactions from backend
-  const fetchTransactions = async () => {
-    try {
-      setLoading(true)
-      const res = await axios.get(API)
-      setTransactions(res.data)
-    } catch (err) {
-      console.error('Failed to load transactions:', err)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    fetchTransactions()
-  }, [])
 
   const monthTransactions = useMemo(() => {
     return transactions.filter((t) => {
@@ -170,7 +177,7 @@ export default function Transactions() {
   }
 
   const openEditModal = (tx) => {
-    setEditingId(tx._id)
+    setEditingId(tx.id)
     setForm({
       type: tx.type,
       title: tx.title,
@@ -182,15 +189,8 @@ export default function Transactions() {
     setShowModal(true)
   }
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this transaction?')) return
-    try {
-      await axios.delete(`${API}/${id}`)
-      setTransactions((prev) => prev.filter((t) => t._id !== id))
-    } catch (err) {
-      console.error('Delete failed:', err)
-      alert('Failed to delete transaction')
-    }
+  const handleDelete = (id) => {
+    setTransactions((prev) => prev.filter((t) => t.id !== id))
   }
 
   const handleChange = (e) => {
@@ -206,7 +206,7 @@ export default function Transactions() {
     }
   }
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault()
     if (!form.title || !form.amount || !form.category) return
 
@@ -215,39 +215,37 @@ export default function Transactions() {
         ? -Math.abs(Number(form.amount))
         : Math.abs(Number(form.amount))
 
-    const payload = {
-      title: form.title,
-      type: form.type,
-      amount,
-      category: form.category,
-      date: form.date,
-      note: form.note,
-    }
-
-    try {
-      if (editingId) {
-        const res = await axios.put(`${API}/${editingId}`, payload)
-        setTransactions((prev) =>
-          prev.map((t) => (t._id === editingId ? res.data : t))
+    if (editingId) {
+      setTransactions((prev) =>
+        prev.map((t) =>
+          t.id === editingId
+            ? {
+                ...t,
+                title: form.title,
+                category: form.category,
+                amount,
+                type: form.type,
+                date: form.date,
+                note: form.note,
+              }
+            : t
         )
-      } else {
-        const res = await axios.post(API, payload)
-        setTransactions((prev) => [res.data, ...prev])
+      )
+    } else {
+      const newTx = {
+        id: Date.now(),
+        title: form.title,
+        category: form.category,
+        amount,
+        type: form.type,
+        date: form.date,
+        note: form.note,
       }
-      setShowModal(false)
-      resetForm()
-    } catch (err) {
-      console.error('Save failed:', err)
-      alert('Failed to save transaction. Is the backend running?')
+      setTransactions((prev) => [newTx, ...prev])
     }
-  }
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <p className="text-slate-500 dark:text-slate-400">Loading transactions...</p>
-      </div>
-    )
+    setShowModal(false)
+    resetForm()
   }
 
   return (
@@ -257,7 +255,7 @@ export default function Transactions() {
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Transactions</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Daily spending & income calendar
+            Daily spending & income calendar · Saved on this device
           </p>
         </div>
         <button
@@ -409,7 +407,7 @@ export default function Transactions() {
           <div className="space-y-2">
             {selectedDayData.items.map((tx) => (
               <div
-                key={tx._id}
+                key={tx.id}
                 className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 group"
               >
                 <div className="flex items-center gap-3">
@@ -447,14 +445,12 @@ export default function Transactions() {
                     <button
                       onClick={() => openEditModal(tx)}
                       className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 hover:text-blue-500"
-                      title="Edit"
                     >
                       <Pencil size={15} />
                     </button>
                     <button
-                      onClick={() => handleDelete(tx._id)}
+                      onClick={() => handleDelete(tx.id)}
                       className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 hover:text-red-500"
-                      title="Delete"
                     >
                       <Trash2 size={15} />
                     </button>
@@ -512,165 +508,6 @@ export default function Transactions() {
           )}
         </div>
       </div>
-      {/* ===== BEAUTIFUL YEARLY REPORT ===== */}
-<div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-  {/* Header */}
-  <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-5">
-    <h2 className="text-xl font-bold text-white">Yearly Report {year}</h2>
-    <p className="text-emerald-100 text-sm mt-1">Complete overview of your money this year</p>
-  </div>
-
-  <div className="p-6 space-y-6">
-    {/* Main Numbers */}
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      {/* Total Made */}
-      <div className="relative overflow-hidden rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 p-5">
-        <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">Total Made</p>
-        <p className="text-3xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-          +{formatMoney(
-            transactions
-              .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'income')
-              .reduce((sum, t) => sum + t.amount, 0)
-          )}
-        </p>
-        <p className="text-xs text-emerald-600/70 dark:text-emerald-500 mt-1">All income this year</p>
-      </div>
-
-      {/* Total Lost */}
-      <div className="relative overflow-hidden rounded-2xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-5">
-        <p className="text-sm font-medium text-red-700 dark:text-red-400">Total Lost</p>
-        <p className="text-3xl font-bold text-red-600 dark:text-red-400 mt-1">
-          -{formatMoney(
-            transactions
-              .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'expense')
-              .reduce((sum, t) => sum + Math.abs(t.amount), 0)
-          )}
-        </p>
-        <p className="text-xs text-red-600/70 dark:text-red-500 mt-1">All expenses this year</p>
-      </div>
-
-      {/* Net Result */}
-      <div className="relative overflow-hidden rounded-2xl bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 p-5">
-        <p className="text-sm font-medium text-blue-700 dark:text-blue-400">Net Result</p>
-        <p className={`text-3xl font-bold mt-1 ${
-          (() => {
-            const income = transactions
-              .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'income')
-              .reduce((sum, t) => sum + t.amount, 0)
-            const expense = transactions
-              .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'expense')
-              .reduce((sum, t) => sum + Math.abs(t.amount), 0)
-            return income - expense >= 0 ? 'text-blue-600 dark:text-blue-400' : 'text-red-600 dark:text-red-400'
-          })()
-        }`}>
-          {(() => {
-            const income = transactions
-              .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'income')
-              .reduce((sum, t) => sum + t.amount, 0)
-            const expense = transactions
-              .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'expense')
-              .reduce((sum, t) => sum + Math.abs(t.amount), 0)
-            const net = income - expense
-            return (net >= 0 ? '+' : '-') + formatMoney(net)
-          })()}
-        </p>
-        <p className="text-xs text-blue-600/70 dark:text-blue-500 mt-1">Income − Expenses</p>
-      </div>
-    </div>
-
-    {/* ===== TRADE SECTION (Separate) ===== */}
-    <div className="rounded-2xl border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-900/20 p-5">
-      <h3 className="font-semibold text-violet-800 dark:text-violet-300 mb-4 flex items-center gap-2">
-        <span className="w-2.5 h-2.5 rounded-full bg-violet-500"></span>
-        Trade Based (This Year)
-      </h3>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* Trade Income */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-violet-100 dark:border-violet-800">
-          <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Trade Income</p>
-          <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
-            +{formatMoney(
-              transactions
-                .filter((t) => 
-                  new Date(t.date).getFullYear() === year && 
-                  t.type === 'income' && 
-                  t.category === 'Trade'
-                )
-                .reduce((sum, t) => sum + t.amount, 0)
-            )}
-          </p>
-        </div>
-
-        {/* Trade Expenses */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-violet-100 dark:border-violet-800">
-          <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Trade Expenses</p>
-          <p className="text-xl font-bold text-red-600 dark:text-red-400">
-            -{formatMoney(
-              transactions
-                .filter((t) => 
-                  new Date(t.date).getFullYear() === year && 
-                  t.type === 'expense' && 
-                  t.category === 'Trade'
-                )
-                .reduce((sum, t) => sum + Math.abs(t.amount), 0)
-            )}
-          </p>
-        </div>
-
-        {/* Trade Net */}
-        <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-violet-100 dark:border-violet-800">
-          <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Trade Net</p>
-          <p className={`text-xl font-bold ${
-            (() => {
-              const income = transactions
-                .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'income' && t.category === 'Trade')
-                .reduce((sum, t) => sum + t.amount, 0)
-              const expense = transactions
-                .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'expense' && t.category === 'Trade')
-                .reduce((sum, t) => sum + Math.abs(t.amount), 0)
-              return income - expense >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'
-            })()
-          }`}>
-            {(() => {
-              const income = transactions
-                .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'income' && t.category === 'Trade')
-                .reduce((sum, t) => sum + t.amount, 0)
-              const expense = transactions
-                .filter((t) => new Date(t.date).getFullYear() === year && t.type === 'expense' && t.category === 'Trade')
-                .reduce((sum, t) => sum + Math.abs(t.amount), 0)
-              const net = income - expense
-              return (net >= 0 ? '+' : '-') + formatMoney(net)
-            })()}
-          </p>
-        </div>
-      </div>
-    </div>
-
-    {/* ===== FOOD ONLY WASTE ===== */}
-    <div className="rounded-2xl border border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-900/20 p-5">
-      <h3 className="font-semibold text-orange-800 dark:text-orange-300 mb-4 flex items-center gap-2">
-        <span className="w-2.5 h-2.5 rounded-full bg-orange-500"></span>
-        Food Waste Only (This Year)
-      </h3>
-
-      <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-orange-100 dark:border-orange-800">
-        <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Total Spent on Food</p>
-        <p className="text-2xl font-bold text-orange-600 dark:text-orange-400">
-          -{formatMoney(
-            transactions
-              .filter((t) => 
-                new Date(t.date).getFullYear() === year && 
-                t.type === 'expense' && 
-                t.category === 'Food'
-              )
-              .reduce((sum, t) => sum + Math.abs(t.amount), 0)
-          )}
-        </p>
-      </div>
-    </div>
-  </div>
-</div>
 
       {/* Add / Edit Modal */}
       {showModal && (
@@ -735,7 +572,7 @@ export default function Transactions() {
                   name="title"
                   value={form.title}
                   onChange={handleChange}
-                  placeholder="e.g. Groceries, Salary, Trading profit"
+                  placeholder="e.g. Groceries, Salary"
                   required
                   className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
@@ -785,7 +622,7 @@ export default function Transactions() {
                 <button
                   type="button"
                   onClick={() => { setShowModal(false); resetForm() }}
-                  className="flex-1 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="flex-1 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-medium"
                 >
                   Cancel
                 </button>
