@@ -1,4 +1,10 @@
-import { useState } from 'react'
+import { useState, useEffect, useMemo } from 'react'
+import {
+  TrendingUp,
+  TrendingDown,
+  PiggyBank,
+  Percent,
+} from 'lucide-react'
 import {
   BarChart,
   Bar,
@@ -12,64 +18,91 @@ import {
   Pie,
   Cell,
 } from 'recharts'
-import { TrendingUp, TrendingDown, Calendar, BarChart3 } from 'lucide-react'
 
-// Mock data - Monthly
-const monthlyData = [
-  { name: 'Jan', income: 4800, expense: 3200 },
-  { name: 'Feb', income: 5100, expense: 3400 },
-  { name: 'Mar', income: 4900, expense: 3600 },
-  { name: 'Apr', income: 5300, expense: 3100 },
-  { name: 'May', income: 5000, expense: 3800 },
-  { name: 'Jun', income: 4200, expense: 3100 },
-  { name: 'Jul', income: 4800, expense: 3400 },
-  { name: 'Aug', income: 5100, expense: 3900 },
-  { name: 'Sep', income: 4600, expense: 3600 },
-  { name: 'Oct', income: 5300, expense: 4100 },
-  { name: 'Nov', income: 4900, expense: 3750 },
-  { name: 'Dec', income: 5500, expense: 4200 },
-]
+const STORAGE_KEY = 'moneyflow_transactions'
+const PIE_COLORS = ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ef4444', '#ec4899', '#64748b']
 
-// Mock data - Yearly
-const yearlyData = [
-  { name: '2022', income: 52000, expense: 41000 },
-  { name: '2023', income: 58000, expense: 45000 },
-  { name: '2024', income: 61000, expense: 47000 },
-  { name: '2025', income: 64000, expense: 49000 },
-  { name: '2026', income: 56000, expense: 42000 },
-]
-
-const categoryData = [
-  { name: 'Housing', value: 1450, color: '#10b981' },
-  { name: 'Food', value: 680, color: '#3b82f6' },
-  { name: 'Transport', value: 420, color: '#8b5cf6' },
-  { name: 'Utilities', value: 310, color: '#f59e0b' },
-  { name: 'Entertainment', value: 240, color: '#ef4444' },
-  { name: 'Shopping', value: 380, color: '#ec4899' },
-  { name: 'Other', value: 190, color: '#64748b' },
-]
+function loadTransactions() {
+  try {
+    const data = localStorage.getItem(STORAGE_KEY)
+    return data ? JSON.parse(data) : []
+  } catch {
+    return []
+  }
+}
 
 function formatMoney(value) {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
     maximumFractionDigits: 0,
-  }).format(value)
+  }).format(Math.abs(value || 0))
 }
 
 export default function Reports() {
-  const [period, setPeriod] = useState('monthly') // 'monthly' | 'yearly'
+  const [transactions, setTransactions] = useState([])
+  const [loaded, setLoaded] = useState(false)
+  const [view, setView] = useState('monthly') // monthly | yearly
 
-  const data = period === 'monthly' ? monthlyData : yearlyData
+  useEffect(() => {
+    setTransactions(loadTransactions())
+    setLoaded(true)
+  }, [])
 
-  const totalIncome = data.reduce((sum, d) => sum + d.income, 0)
-  const totalExpense = data.reduce((sum, d) => sum + d.expense, 0)
-  const netSavings = totalIncome - totalExpense
+  const now = new Date()
+  const currentYear = now.getFullYear()
+
+  // Monthly breakdown for current year
+  const monthlyData = useMemo(() => {
+    const months = []
+    for (let m = 0; m < 12; m++) {
+      const label = new Date(currentYear, m, 1).toLocaleString('default', { month: 'short' })
+      const monthTx = transactions.filter((t) => {
+        const d = new Date(t.date)
+        return d.getFullYear() === currentYear && d.getMonth() === m
+      })
+      const income = monthTx.filter((t) => t.type === 'income').reduce((s, t) => s + (t.amount || 0), 0)
+      const expenses = monthTx.filter((t) => t.type === 'expense').reduce((s, t) => s + Math.abs(t.amount || 0), 0)
+      const net = income - expenses
+      const savingsPct = income > 0 ? Math.round((net / income) * 100) : 0
+      months.push({ name: label, month: m, income, expenses, net, savingsPct })
+    }
+    return months
+  }, [transactions, currentYear])
+
+  // Totals
+  const totalIncome = monthlyData.reduce((s, m) => s + m.income, 0)
+  const totalExpenses = monthlyData.reduce((s, m) => s + m.expenses, 0)
+  const netSavings = totalIncome - totalExpenses
   const savingsRate = totalIncome > 0 ? Math.round((netSavings / totalIncome) * 100) : 0
+  const monthsWithData = monthlyData.filter((m) => m.income > 0 || m.expenses > 0).length || 1
+  const avgIncome = Math.round(totalIncome / monthsWithData)
+  const avgExpenses = Math.round(totalExpenses / monthsWithData)
 
-  // Average
-  const avgIncome = Math.round(totalIncome / data.length)
-  const avgExpense = Math.round(totalExpense / data.length)
+  // Spending by category (all year or current month depending on view)
+  const categoryData = useMemo(() => {
+    const map = {}
+    const filtered = transactions.filter((t) => {
+      if (t.type !== 'expense') return false
+      const d = new Date(t.date)
+      return d.getFullYear() === currentYear
+    })
+    filtered.forEach((t) => {
+      const cat = t.category || 'Other'
+      map[cat] = (map[cat] || 0) + Math.abs(t.amount || 0)
+    })
+    return Object.entries(map)
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value)
+  }, [transactions, currentYear])
+
+  if (!loaded) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <p className="text-slate-500 dark:text-slate-400">Loading reports...</p>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -81,29 +114,25 @@ export default function Reports() {
             Income, expenses & savings overview
           </p>
         </div>
-
-        {/* Period Toggle */}
         <div className="flex bg-slate-100 dark:bg-slate-800 rounded-lg p-1">
           <button
-            onClick={() => setPeriod('monthly')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-              period === 'monthly'
+            onClick={() => setView('monthly')}
+            className={`px-4 py-1.5 text-sm font-medium rounded-md transition ${
+              view === 'monthly'
                 ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                : 'text-slate-500 dark:text-slate-400'
             }`}
           >
-            <Calendar size={16} />
             Monthly
           </button>
           <button
-            onClick={() => setPeriod('yearly')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
-              period === 'yearly'
+            onClick={() => setView('yearly')}
+            className={`px-4 py-1.5 text-sm font-medium rounded-md transition ${
+              view === 'yearly'
                 ? 'bg-white dark:bg-slate-700 text-slate-800 dark:text-white shadow-sm'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                : 'text-slate-500 dark:text-slate-400'
             }`}
           >
-            <BarChart3 size={16} />
             Yearly
           </button>
         </div>
@@ -114,46 +143,38 @@ export default function Reports() {
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
           <div className="flex items-center gap-3 mb-2">
             <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
-              <TrendingUp size={18} className="text-emerald-600 dark:text-emerald-400" />
+              <TrendingUp size={18} className="text-emerald-500" />
             </div>
-            <span className="text-sm text-slate-500 dark:text-slate-400">
-              Total Income
-            </span>
+            <span className="text-sm text-slate-500 dark:text-slate-400">Total Income</span>
           </div>
           <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
             {formatMoney(totalIncome)}
           </p>
-          <p className="text-xs text-slate-400 mt-1">
-            Avg: {formatMoney(avgIncome)} / {period === 'monthly' ? 'month' : 'year'}
-          </p>
+          <p className="text-xs text-slate-400 mt-1">Avg: {formatMoney(avgIncome)} / month</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
           <div className="flex items-center gap-3 mb-2">
             <div className="w-9 h-9 rounded-lg bg-red-50 dark:bg-red-900/30 flex items-center justify-center">
-              <TrendingDown size={18} className="text-red-600 dark:text-red-400" />
+              <TrendingDown size={18} className="text-red-500" />
             </div>
-            <span className="text-sm text-slate-500 dark:text-slate-400">
-              Total Expenses
-            </span>
+            <span className="text-sm text-slate-500 dark:text-slate-400">Total Expenses</span>
           </div>
           <p className="text-2xl font-bold text-red-600 dark:text-red-400">
-            {formatMoney(totalExpense)}
+            {formatMoney(totalExpenses)}
           </p>
-          <p className="text-xs text-slate-400 mt-1">
-            Avg: {formatMoney(avgExpense)} / {period === 'monthly' ? 'month' : 'year'}
-          </p>
+          <p className="text-xs text-slate-400 mt-1">Avg: {formatMoney(avgExpenses)} / month</p>
         </div>
 
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
           <div className="flex items-center gap-3 mb-2">
             <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center">
-              <TrendingUp size={18} className="text-blue-600 dark:text-blue-400" />
+              <PiggyBank size={18} className="text-blue-500" />
             </div>
             <span className="text-sm text-slate-500 dark:text-slate-400">Net Savings</span>
           </div>
           <p className={`text-2xl font-bold ${netSavings >= 0 ? 'text-blue-600 dark:text-blue-400' : 'text-red-600 dark:text-red-400'}`}>
-            {netSavings >= 0 ? '+' : ''}{formatMoney(netSavings)}
+            {netSavings >= 0 ? '+' : '-'}{formatMoney(netSavings)}
           </p>
           <p className="text-xs text-slate-400 mt-1">This period</p>
         </div>
@@ -161,40 +182,30 @@ export default function Reports() {
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
           <div className="flex items-center gap-3 mb-2">
             <div className="w-9 h-9 rounded-lg bg-violet-50 dark:bg-violet-900/30 flex items-center justify-center">
-              <BarChart3 size={18} className="text-violet-600 dark:text-violet-400" />
+              <Percent size={18} className="text-violet-500" />
             </div>
             <span className="text-sm text-slate-500 dark:text-slate-400">Savings Rate</span>
           </div>
-          <p className="text-2xl font-bold text-slate-800 dark:text-white">{savingsRate}%</p>
+          <p className="text-2xl font-bold text-violet-600 dark:text-violet-400">{savingsRate}%</p>
           <p className="text-xs text-slate-400 mt-1">Of total income</p>
         </div>
       </div>
 
-      {/* Main Chart */}
+      {/* Income vs Expenses Chart */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="font-semibold text-slate-800 dark:text-white">
-            Income vs Expenses ({period === 'monthly' ? 'Monthly' : 'Yearly'})
-          </h2>
-        </div>
-        <div className="h-80">
+        <h2 className="font-semibold text-slate-800 dark:text-white mb-4">
+          Income vs Expenses ({view === 'monthly' ? 'Monthly' : 'Yearly'})
+        </h2>
+        <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-              <XAxis
-                dataKey="name"
-                tick={{ fontSize: 12, fill: '#94a3b8' }}
-                stroke="#475569"
-              />
-              <YAxis
-                tick={{ fontSize: 12, fill: '#94a3b8' }}
-                stroke="#475569"
-                tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`}
-              />
+            <BarChart data={monthlyData}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
+              <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} />
+              <YAxis stroke="#94a3b8" fontSize={12} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#0f172a',
-                  border: '1px solid #1e293b',
+                  backgroundColor: '#1e293b',
+                  border: '1px solid #334155',
                   borderRadius: '8px',
                   color: '#f1f5f9',
                 }}
@@ -202,111 +213,107 @@ export default function Reports() {
               />
               <Legend />
               <Bar dataKey="income" name="Income" fill="#10b981" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="expense" name="Expenses" fill="#ef4444" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="expenses" name="Expenses" fill="#ef4444" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </div>
 
-      {/* Bottom Section */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {/* Category Breakdown */}
-        <div className="xl:col-span-1 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
-          <h2 className="font-semibold text-slate-800 dark:text-white mb-4">
-            Spending by Category
-          </h2>
-          <div className="h-52">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={categoryData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={45}
-                  outerRadius={70}
-                  paddingAngle={3}
-                  dataKey="value"
-                >
-                  {categoryData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#0f172a',
-                    border: '1px solid #1e293b',
-                    borderRadius: '8px',
-                    color: '#f1f5f9',
-                  }}
-                  formatter={(value) => formatMoney(value)}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div className="mt-2 space-y-1.5">
-            {categoryData.map((cat) => (
-              <div key={cat.name} className="flex items-center justify-between text-sm">
-                <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: cat.color }} />
-                  <span className="text-slate-600 dark:text-slate-400">{cat.name}</span>
-                </div>
-                <span className="font-medium text-slate-800 dark:text-white">
-                  {formatMoney(cat.value)}
-                </span>
+      {/* Bottom: Category + Table */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Spending by Category */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
+          <h2 className="font-semibold text-slate-800 dark:text-white mb-4">Spending by Category</h2>
+          {categoryData.length === 0 ? (
+            <p className="text-sm text-slate-500 text-center py-12">No expense data yet</p>
+          ) : (
+            <>
+              <div className="h-48">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={categoryData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={50}
+                      outerRadius={75}
+                      paddingAngle={3}
+                      dataKey="value"
+                    >
+                      {categoryData.map((_, i) => (
+                        <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(v) => formatMoney(v)} />
+                  </PieChart>
+                </ResponsiveContainer>
               </div>
-            ))}
-          </div>
+              <div className="space-y-2 mt-2">
+                {categoryData.map((item, i) => (
+                  <div key={item.name} className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2">
+                      <div
+                        className="w-2.5 h-2.5 rounded-full"
+                        style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }}
+                      />
+                      <span className="text-slate-600 dark:text-slate-300">{item.name}</span>
+                    </div>
+                    <span className="font-medium text-slate-800 dark:text-white">
+                      {formatMoney(item.value)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
 
-        {/* Monthly / Yearly Table */}
-        <div className="xl:col-span-2 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
-          <h2 className="font-semibold text-slate-800 dark:text-white mb-4">
-            {period === 'monthly' ? 'Monthly Breakdown' : 'Yearly Breakdown'}
-          </h2>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
-                  <th className="pb-3 font-medium">{period === 'monthly' ? 'Month' : 'Year'}</th>
-                  <th className="pb-3 font-medium text-right">Income</th>
-                  <th className="pb-3 font-medium text-right">Expenses</th>
-                  <th className="pb-3 font-medium text-right">Net</th>
-                  <th className="pb-3 font-medium text-right">Savings %</th>
+        {/* Monthly Breakdown Table */}
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 overflow-x-auto">
+          <h2 className="font-semibold text-slate-800 dark:text-white mb-4">Monthly Breakdown</h2>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                <th className="pb-3 font-medium">Month</th>
+                <th className="pb-3 font-medium text-right">Income</th>
+                <th className="pb-3 font-medium text-right">Expenses</th>
+                <th className="pb-3 font-medium text-right">Net</th>
+                <th className="pb-3 font-medium text-right">Savings %</th>
+              </tr>
+            </thead>
+            <tbody>
+              {monthlyData.map((row) => (
+                <tr
+                  key={row.name}
+                  className="border-b border-slate-100 dark:border-slate-800 last:border-0"
+                >
+                  <td className="py-2.5 text-slate-800 dark:text-white font-medium">{row.name}</td>
+                  <td className="py-2.5 text-right text-emerald-600 dark:text-emerald-400">
+                    {row.income > 0 ? formatMoney(row.income) : '—'}
+                  </td>
+                  <td className="py-2.5 text-right text-red-600 dark:text-red-400">
+                    {row.expenses > 0 ? formatMoney(row.expenses) : '—'}
+                  </td>
+                  <td
+                    className={`py-2.5 text-right font-medium ${
+                      row.net > 0
+                        ? 'text-blue-600 dark:text-blue-400'
+                        : row.net < 0
+                        ? 'text-red-600 dark:text-red-400'
+                        : 'text-slate-400'
+                    }`}
+                  >
+                    {row.income > 0 || row.expenses > 0
+                      ? (row.net >= 0 ? '+' : '-') + formatMoney(row.net)
+                      : '—'}
+                  </td>
+                  <td className="py-2.5 text-right text-slate-600 dark:text-slate-300">
+                    {row.income > 0 ? `${row.savingsPct}%` : '—'}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {data.map((row) => {
-                  const net = row.income - row.expense
-                  const rate = row.income > 0 ? Math.round((net / row.income) * 100) : 0
-
-                  return (
-                    <tr
-                      key={row.name}
-                      className="border-b border-slate-50 dark:border-slate-800/50 last:border-0"
-                    >
-                      <td className="py-3 font-medium text-slate-800 dark:text-white">
-                        {row.name}
-                      </td>
-                      <td className="py-3 text-right text-emerald-600 dark:text-emerald-400">
-                        {formatMoney(row.income)}
-                      </td>
-                      <td className="py-3 text-right text-red-600 dark:text-red-400">
-                        {formatMoney(row.expense)}
-                      </td>
-                      <td className={`py-3 text-right font-medium ${net >= 0 ? 'text-blue-600 dark:text-blue-400' : 'text-red-600 dark:text-red-400'}`}>
-                        {net >= 0 ? '+' : ''}{formatMoney(net)}
-                      </td>
-                      <td className="py-3 text-right text-slate-600 dark:text-slate-300">
-                        {rate}%
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

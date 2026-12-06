@@ -1,433 +1,408 @@
-import { useState } from 'react'
-import { Plus, Scale, Calendar, AlertCircle, X, TrendingDown } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Plus, CreditCard, HandCoins, X, Pencil, Trash2, AlertCircle } from 'lucide-react'
 
-// Temporary mock data
-const initialDebts = [
-  {
-    id: 1,
-    name: 'Car Loan',
-    type: 'Loan',
-    balance: 12500,
-    original: 18000,
-    interest: 6.5,
-    minPayment: 320,
-    dueDate: '2026-12-05',
-    color: '#ef4444',
-  },
-  {
-    id: 2,
-    name: 'Credit Card - Chase',
-    type: 'Credit Card',
-    balance: 2850,
-    original: 4000,
-    interest: 19.9,
-    minPayment: 95,
-    dueDate: '2026-12-12',
-    color: '#f59e0b',
-  },
-  {
-    id: 3,
-    name: 'Student Loan',
-    type: 'Loan',
-    balance: 8400,
-    original: 12000,
-    interest: 4.2,
-    minPayment: 180,
-    dueDate: '2026-12-20',
-    color: '#8b5cf6',
-  },
-  {
-    id: 4,
-    name: 'Personal Loan',
-    type: 'Loan',
-    balance: 1600,
-    original: 3000,
-    interest: 11.5,
-    minPayment: 150,
-    dueDate: '2026-12-08',
-    color: '#3b82f6',
-  },
-]
+const DEBTS_KEY = 'moneyflow_debts'
+const LENT_KEY = 'moneyflow_lent'
 
 function formatMoney(value) {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
     maximumFractionDigits: 0,
-  }).format(value)
+  }).format(Math.abs(value || 0))
 }
 
-function getProgress(balance, original) {
-  const paid = original - balance
-  return Math.min(Math.round((paid / original) * 100), 100)
+function load(key) {
+  try {
+    const data = localStorage.getItem(key)
+    return data ? JSON.parse(data) : []
+  } catch {
+    return []
+  }
 }
 
-function daysUntil(date) {
-  const today = new Date()
-  const due = new Date(date)
-  const diff = Math.ceil((due - today) / (1000 * 60 * 60 * 24))
-  return diff
+function save(key, list) {
+  localStorage.setItem(key, JSON.stringify(list))
 }
 
 export default function Debts() {
-  const [debts, setDebts] = useState(initialDebts)
-  const [showModal, setShowModal] = useState(false)
-  const [form, setForm] = useState({
+  const [debts, setDebts] = useState([])
+  const [lent, setLent] = useState([])
+  const [loaded, setLoaded] = useState(false)
+
+  const [showDebtModal, setShowDebtModal] = useState(false)
+  const [showLentModal, setShowLentModal] = useState(false)
+  const [editingDebtId, setEditingDebtId] = useState(null)
+  const [editingLentId, setEditingLentId] = useState(null)
+
+  const [debtForm, setDebtForm] = useState({
     name: '',
-    type: 'Loan',
-    balance: '',
-    original: '',
-    interest: '',
-    minPayment: '',
+    type: 'loan',
+    totalAmount: '',
+    remaining: '',
+    monthlyPayment: '',
     dueDate: '',
   })
 
-  const totalDebt = debts.reduce((sum, d) => sum + d.balance, 0)
-  const totalOriginal = debts.reduce((sum, d) => sum + d.original, 0)
-  const totalMinPayment = debts.reduce((sum, d) => sum + d.minPayment, 0)
-  const overallPaid = totalOriginal > 0 ? Math.round(((totalOriginal - totalDebt) / totalOriginal) * 100) : 0
+  const [lentForm, setLentForm] = useState({
+    personName: '',
+    amount: '',
+    remaining: '',
+    note: '',
+    date: '',
+  })
 
-  const handleChange = (e) => {
-    setForm({ ...form, [e.target.name]: e.target.value })
+  useEffect(() => {
+    setDebts(load(DEBTS_KEY))
+    setLent(load(LENT_KEY))
+    setLoaded(true)
+  }, [])
+
+  useEffect(() => {
+    if (!loaded) return
+    save(DEBTS_KEY, debts)
+  }, [debts, loaded])
+
+  useEffect(() => {
+    if (!loaded) return
+    save(LENT_KEY, lent)
+  }, [lent, loaded])
+
+  const totalDebt = debts.reduce((sum, d) => sum + (Number(d.remaining) || 0), 0)
+  const totalLent = lent.reduce((sum, l) => sum + (Number(l.remaining) || 0), 0)
+  const totalMonthly = debts.reduce((sum, d) => sum + (Number(d.monthlyPayment) || 0), 0)
+
+  // ===== DEBT handlers =====
+  const resetDebtForm = () => {
+    setDebtForm({ name: '', type: 'loan', totalAmount: '', remaining: '', monthlyPayment: '', dueDate: '' })
+    setEditingDebtId(null)
   }
 
-  const handleSubmit = (e) => {
+  const openEditDebt = (debt) => {
+    setEditingDebtId(debt.id)
+    setDebtForm({
+      name: debt.name || '',
+      type: debt.type || 'loan',
+      totalAmount: debt.totalAmount?.toString() || '',
+      remaining: debt.remaining?.toString() || '',
+      monthlyPayment: debt.monthlyPayment?.toString() || '',
+      dueDate: debt.dueDate || '',
+    })
+    setShowDebtModal(true)
+  }
+
+  const handleDebtSubmit = (e) => {
     e.preventDefault()
+    if (!debtForm.name.trim()) return
 
-    if (!form.name || !form.balance || !form.original) return
-
-    const newDebt = {
-      id: Date.now(),
-      name: form.name,
-      type: form.type,
-      balance: Number(form.balance),
-      original: Number(form.original),
-      interest: Number(form.interest) || 0,
-      minPayment: Number(form.minPayment) || 0,
-      dueDate: form.dueDate || new Date().toISOString().split('T')[0],
-      color: ['#ef4444', '#f59e0b', '#8b5cf6', '#3b82f6', '#10b981'][debts.length % 5],
+    const payload = {
+      name: debtForm.name.trim(),
+      type: debtForm.type,
+      totalAmount: Number(debtForm.totalAmount) || 0,
+      remaining: Number(debtForm.remaining) || Number(debtForm.totalAmount) || 0,
+      monthlyPayment: Number(debtForm.monthlyPayment) || 0,
+      dueDate: debtForm.dueDate || null,
     }
 
-    setDebts([...debts, newDebt])
-    setForm({
-      name: '',
-      type: 'Loan',
-      balance: '',
-      original: '',
-      interest: '',
-      minPayment: '',
-      dueDate: '',
+    if (editingDebtId) {
+      setDebts((prev) => prev.map((d) => (d.id === editingDebtId ? { ...d, ...payload } : d)))
+    } else {
+      setDebts((prev) => [{ id: Date.now(), ...payload }, ...prev])
+    }
+    setShowDebtModal(false)
+    resetDebtForm()
+  }
+
+  // ===== LENT handlers =====
+  const resetLentForm = () => {
+    setLentForm({ personName: '', amount: '', remaining: '', note: '', date: '' })
+    setEditingLentId(null)
+  }
+
+  const openEditLent = (item) => {
+    setEditingLentId(item.id)
+    setLentForm({
+      personName: item.personName || '',
+      amount: item.amount?.toString() || '',
+      remaining: item.remaining?.toString() || '',
+      note: item.note || '',
+      date: item.date || '',
     })
-    setShowModal(false)
+    setShowLentModal(true)
+  }
+
+  const handleLentSubmit = (e) => {
+    e.preventDefault()
+    if (!lentForm.personName.trim()) return
+
+    const payload = {
+      personName: lentForm.personName.trim(),
+      amount: Number(lentForm.amount) || 0,
+      remaining: Number(lentForm.remaining) || Number(lentForm.amount) || 0,
+      note: lentForm.note || '',
+      date: lentForm.date || null,
+    }
+
+    if (editingLentId) {
+      setLent((prev) => prev.map((l) => (l.id === editingLentId ? { ...l, ...payload } : l)))
+    } else {
+      setLent((prev) => [{ id: Date.now(), ...payload }, ...prev])
+    }
+    setShowLentModal(false)
+    resetLentForm()
+  }
+
+  const getProgress = (remaining, total) => {
+    if (!total || total === 0) return 0
+    return Math.min(Math.round(((total - remaining) / total) * 100), 100)
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Debts & Loans</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Track and manage what you owe
+            What you owe + money you lent · Saved on this device
           </p>
         </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition-colors"
-        >
-          <Plus size={18} />
-          Add Debt
-        </button>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {/* Summary */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-9 h-9 rounded-lg bg-red-50 dark:bg-red-900/30 flex items-center justify-center">
-              <Scale size={18} className="text-red-600 dark:text-red-400" />
-            </div>
-            <span className="text-sm text-slate-500 dark:text-slate-400">Total Debt</span>
-          </div>
-          <p className="text-2xl font-bold text-slate-800 dark:text-white">{formatMoney(totalDebt)}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">I Owe</p>
+          <p className="text-2xl font-bold text-red-600 dark:text-red-400">{formatMoney(totalDebt)}</p>
         </div>
-
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-9 h-9 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
-              <TrendingDown size={18} className="text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <span className="text-sm text-slate-500 dark:text-slate-400">Paid Off</span>
-          </div>
-          <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{overallPaid}%</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">People Owe Me</p>
+          <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{formatMoney(totalLent)}</p>
         </div>
-
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-9 h-9 rounded-lg bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center">
-              <AlertCircle size={18} className="text-amber-600 dark:text-amber-400" />
-            </div>
-            <span className="text-sm text-slate-500 dark:text-slate-400">Min. Payments</span>
-          </div>
-          <p className="text-2xl font-bold text-slate-800 dark:text-white">{formatMoney(totalMinPayment)}</p>
-          <p className="text-xs text-slate-400 mt-1">Per month</p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-9 h-9 rounded-lg bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center">
-              <Scale size={18} className="text-blue-600 dark:text-blue-400" />
-            </div>
-            <span className="text-sm text-slate-500 dark:text-slate-400">Active Debts</span>
-          </div>
-          <p className="text-2xl font-bold text-slate-800 dark:text-white">{debts.length}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Monthly Payments</p>
+          <p className="text-2xl font-bold text-slate-800 dark:text-white">{formatMoney(totalMonthly)}</p>
         </div>
       </div>
 
-      {/* Debts List */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {debts.map((debt) => {
-          const progress = getProgress(debt.balance, debt.original)
-          const days = daysUntil(debt.dueDate)
-          const isOverdue = days < 0
-          const isSoon = days >= 0 && days <= 7
-
-          return (
-            <div
-              key={debt.id}
-              className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5"
-            >
-              <div className="flex items-start justify-between mb-3">
-                <div>
-                  <h3 className="font-semibold text-slate-800 dark:text-white">{debt.name}</h3>
-                  <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                    {debt.type}
-                  </span>
-                </div>
-                <div className="text-right">
-                  <p className="font-bold text-slate-800 dark:text-white">{formatMoney(debt.balance)}</p>
-                  <p className="text-xs text-slate-400">remaining</p>
-                </div>
-              </div>
-
-              {/* Progress Bar (how much paid) */}
-              <div className="mb-3">
-                <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
-                  <span>Paid {progress}%</span>
-                  <span>{formatMoney(debt.original - debt.balance)} of {formatMoney(debt.original)}</span>
-                </div>
-                <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-500"
-                    style={{ width: `${progress}%`, backgroundColor: debt.color }}
-                  />
-                </div>
-              </div>
-
-              {/* Details */}
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <p className="text-slate-500 dark:text-slate-400 text-xs">Interest Rate</p>
-                  <p className="font-medium text-slate-700 dark:text-slate-300">{debt.interest}%</p>
-                </div>
-                <div>
-                  <p className="text-slate-500 dark:text-slate-400 text-xs">Min. Payment</p>
-                  <p className="font-medium text-slate-700 dark:text-slate-300">{formatMoney(debt.minPayment)}</p>
-                </div>
-                <div className="col-span-2 flex items-center gap-1.5">
-                  <Calendar size={14} className="text-slate-400" />
-                  <span
-                    className={`text-xs font-medium ${
-                      isOverdue
-                        ? 'text-red-600 dark:text-red-400'
-                        : isSoon
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-slate-500 dark:text-slate-400'
-                    }`}
-                  >
-                    {isOverdue
-                      ? `Overdue by ${Math.abs(days)} days`
-                      : days === 0
-                      ? 'Due today'
-                      : `Due in ${days} days`}
-                  </span>
-                </div>
-              </div>
-            </div>
-          )
-        })}
-      </div>
-
-      {/* Empty state */}
-      {debts.length === 0 && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-12 text-center">
-          <Scale size={40} className="mx-auto text-slate-300 dark:text-slate-600 mb-3" />
-          <p className="text-slate-500 dark:text-slate-400">No debts recorded</p>
+      {/* ========== SECTION 1: What I Owe ========== */}
+      <div>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+            <CreditCard size={18} className="text-red-500" />
+            What I Owe
+          </h2>
           <button
-            onClick={() => setShowModal(true)}
-            className="mt-4 text-emerald-600 dark:text-emerald-400 font-medium hover:underline"
+            onClick={() => { resetDebtForm(); setShowDebtModal(true) }}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white text-sm font-medium rounded-lg"
           >
-            Add your first debt
+            <Plus size={16} />
+            Add Debt
           </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {debts.map((debt) => {
+            const progress = getProgress(debt.remaining, debt.totalAmount)
+            return (
+              <div key={debt.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
+                <div className="flex items-start justify-between mb-3">
+                  <div>
+                    <h3 className="font-semibold text-slate-800 dark:text-white">{debt.name}</h3>
+                    <p className="text-xs text-slate-500 capitalize">{debt.type}{debt.dueDate ? ` · Due ${debt.dueDate}` : ''}</p>
+                  </div>
+                  <div className="flex gap-1">
+                    <button onClick={() => openEditDebt(debt)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-blue-500">
+                      <Pencil size={15} />
+                    </button>
+                    <button onClick={() => setDebts((p) => p.filter((d) => d.id !== debt.id))} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-red-500">
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+                <div className="mb-2">
+                  <div className="flex justify-between text-xs text-slate-500 mb-1">
+                    <span>{progress}% paid</span>
+                    <span>{formatMoney(debt.remaining)} left</span>
+                  </div>
+                  <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div className="h-full bg-red-500 rounded-full" style={{ width: `${progress}%` }} />
+                  </div>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-500">Total: {formatMoney(debt.totalAmount)}</span>
+                  {debt.monthlyPayment > 0 && <span className="font-medium">{formatMoney(debt.monthlyPayment)}/mo</span>}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
+        {debts.length === 0 && loaded && (
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-8 text-center text-slate-500">
+            No debts yet
+          </div>
+        )}
+      </div>
+
+      {/* ========== SECTION 2: Money I Lent ========== */}
+      <div>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-semibold text-slate-800 dark:text-white flex items-center gap-2">
+            <HandCoins size={18} className="text-emerald-500" />
+            Money I Lent (People who owe me)
+          </h2>
+          <button
+            onClick={() => { resetLentForm(); setShowLentModal(true) }}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg"
+          >
+            <Plus size={16} />
+            Add Person
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {lent.map((item) => {
+            const progress = getProgress(item.remaining, item.amount)
+            return (
+              <div key={item.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
+                <div className="flex items-start justify-between mb-3">
+                  <div>
+                    <h3 className="font-semibold text-slate-800 dark:text-white">{item.personName}</h3>
+                    <p className="text-xs text-slate-500">
+                      {item.note || 'Money lent'}
+                      {item.date ? ` · ${item.date}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex gap-1">
+                    <button onClick={() => openEditLent(item)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-blue-500">
+                      <Pencil size={15} />
+                    </button>
+                    <button onClick={() => setLent((p) => p.filter((l) => l.id !== item.id))} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-red-500">
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+                <div className="mb-2">
+                  <div className="flex justify-between text-xs text-slate-500 mb-1">
+                    <span>{progress}% returned</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-medium">{formatMoney(item.remaining)} left</span>
+                  </div>
+                  <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${progress}%` }} />
+                  </div>
+                </div>
+                <div className="text-sm text-slate-500">
+                  Original: {formatMoney(item.amount)}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
+        {lent.length === 0 && loaded && (
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-8 text-center text-slate-500">
+            No one owes you money yet
+          </div>
+        )}
+      </div>
+
+      {/* ===== Debt Modal ===== */}
+      {showDebtModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50" onClick={() => { setShowDebtModal(false); resetDebtForm() }} />
+          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="text-lg font-semibold text-slate-800 dark:text-white">{editingDebtId ? 'Edit Debt' : 'Add Debt'}</h2>
+              <button onClick={() => { setShowDebtModal(false); resetDebtForm() }} className="text-slate-400"><X size={20} /></button>
+            </div>
+            <form onSubmit={handleDebtSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Name</label>
+                <input type="text" name="name" value={debtForm.name} onChange={(e) => setDebtForm({ ...debtForm, name: e.target.value })}
+                  placeholder="e.g. Car loan, Bank loan" required
+                  className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Total Amount</label>
+                  <input type="number" value={debtForm.totalAmount} onChange={(e) => setDebtForm({ ...debtForm, totalAmount: e.target.value })}
+                    placeholder="5000" min="0"
+                    className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Remaining</label>
+                  <input type="number" value={debtForm.remaining} onChange={(e) => setDebtForm({ ...debtForm, remaining: e.target.value })}
+                    placeholder="3000" min="0"
+                    className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Monthly Payment</label>
+                  <input type="number" value={debtForm.monthlyPayment} onChange={(e) => setDebtForm({ ...debtForm, monthlyPayment: e.target.value })}
+                    placeholder="200" min="0"
+                    className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Due Date</label>
+                  <input type="date" value={debtForm.dueDate} onChange={(e) => setDebtForm({ ...debtForm, dueDate: e.target.value })}
+                    className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button type="button" onClick={() => { setShowDebtModal(false); resetDebtForm() }} className="flex-1 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-medium">Cancel</button>
+                <button type="submit" className="flex-1 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium">{editingDebtId ? 'Update' : 'Add'}</button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* ===== Add Debt Modal ===== */}
-      {showModal && (
+      {/* ===== Lent Modal ===== */}
+      {showLentModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setShowModal(false)} />
-
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="absolute inset-0 bg-black/50" onClick={() => { setShowLentModal(false); resetLentForm() }} />
+          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-xl">
             <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-semibold text-slate-800 dark:text-white">Add Debt / Loan</h2>
-              <button
-                onClick={() => setShowModal(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              >
-                <X size={20} />
-              </button>
+              <h2 className="text-lg font-semibold text-slate-800 dark:text-white">{editingLentId ? 'Edit' : 'Add Person I Lent To'}</h2>
+              <button onClick={() => { setShowLentModal(false); resetLentForm() }} className="text-slate-400"><X size={20} /></button>
             </div>
-
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleLentSubmit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                  Name
-                </label>
-                <input
-                  type="text"
-                  name="name"
-                  value={form.name}
-                  onChange={handleChange}
-                  placeholder="e.g. Car Loan"
-                  required
-                  className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 
-                             bg-white dark:bg-slate-800 text-slate-800 dark:text-white
-                             focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Person Name</label>
+                <input type="text" value={lentForm.personName} onChange={(e) => setLentForm({ ...lentForm, personName: e.target.value })}
+                  placeholder="e.g. Ahmed, Sara, John" required
+                  className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
               </div>
-
-              <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                  Type
-                </label>
-                <select
-                  name="type"
-                  value={form.type}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 
-                             bg-white dark:bg-slate-800 text-slate-800 dark:text-white
-                             focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="Loan">Loan</option>
-                  <option value="Credit Card">Credit Card</option>
-                  <option value="Mortgage">Mortgage</option>
-                  <option value="Other">Other</option>
-                </select>
-              </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Current Balance
-                  </label>
-                  <input
-                    type="number"
-                    name="balance"
-                    value={form.balance}
-                    onChange={handleChange}
-                    placeholder="5000"
-                    required
-                    min="0"
-                    className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 
-                               bg-white dark:bg-slate-800 text-slate-800 dark:text-white
-                               focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Amount Lent</label>
+                  <input type="number" value={lentForm.amount} onChange={(e) => setLentForm({ ...lentForm, amount: e.target.value })}
+                    placeholder="1000" min="0"
+                    className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Original Amount
-                  </label>
-                  <input
-                    type="number"
-                    name="original"
-                    value={form.original}
-                    onChange={handleChange}
-                    placeholder="8000"
-                    required
-                    min="0"
-                    className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 
-                               bg-white dark:bg-slate-800 text-slate-800 dark:text-white
-                               focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Still Remaining</label>
+                  <input type="number" value={lentForm.remaining} onChange={(e) => setLentForm({ ...lentForm, remaining: e.target.value })}
+                    placeholder="1000" min="0"
+                    className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                 </div>
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Interest Rate (%)
-                  </label>
-                  <input
-                    type="number"
-                    name="interest"
-                    value={form.interest}
-                    onChange={handleChange}
-                    placeholder="5.5"
-                    step="0.1"
-                    min="0"
-                    className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 
-                               bg-white dark:bg-slate-800 text-slate-800 dark:text-white
-                               focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                    Min. Payment
-                  </label>
-                  <input
-                    type="number"
-                    name="minPayment"
-                    value={form.minPayment}
-                    onChange={handleChange}
-                    placeholder="150"
-                    min="0"
-                    className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 
-                               bg-white dark:bg-slate-800 text-slate-800 dark:text-white
-                               focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  />
-                </div>
-              </div>
-
               <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                  Next Due Date
-                </label>
-                <input
-                  type="date"
-                  name="dueDate"
-                  value={form.dueDate}
-                  onChange={handleChange}
-                  className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 
-                             bg-white dark:bg-slate-800 text-slate-800 dark:text-white
-                             focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Note (optional)</label>
+                <input type="text" value={lentForm.note} onChange={(e) => setLentForm({ ...lentForm, note: e.target.value })}
+                  placeholder="e.g. For school fees"
+                  className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
               </div>
-
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1.5">Date</label>
+                <input type="date" value={lentForm.date} onChange={(e) => setLentForm({ ...lentForm, date: e.target.value })}
+                  className="w-full px-3 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
               <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="flex-1 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 
-                             text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-50 dark:hover:bg-slate-800 transition"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium transition"
-                >
-                  Add Debt
-                </button>
+                <button type="button" onClick={() => { setShowLentModal(false); resetLentForm() }} className="flex-1 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-medium">Cancel</button>
+                <button type="submit" className="flex-1 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium">{editingLentId ? 'Update' : 'Add'}</button>
               </div>
             </form>
           </div>
