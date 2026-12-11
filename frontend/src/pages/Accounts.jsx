@@ -10,14 +10,24 @@ const ACCOUNT_TYPES = [
   { value: 'other', label: 'Other', icon: Wallet, color: '#64748b' },
 ]
 
-function formatMoney(value) {
+const HIDE_KEY = 'moneyflow_hide_amounts'
+
+function getHideAmounts() {
+  return localStorage.getItem(HIDE_KEY) === 'true'
+}
+
+function saveHideAmounts(value) {
+  localStorage.setItem(HIDE_KEY, value ? 'true' : 'false')
+}
+
+function formatMoney(value, hidden = false) {
+  if (hidden) return '••••'
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
     maximumFractionDigits: 0,
-  }).format(value || 0)
+  }).format(Math.abs(value || 0))
 }
-
 function loadAccounts() {
   try {
     const data = localStorage.getItem(STORAGE_KEY)
@@ -35,6 +45,13 @@ export default function Accounts() {
   const [accounts, setAccounts] = useState(loadAccounts)
   const [showModal, setShowModal] = useState(false)
   const [editingId, setEditingId] = useState(null)
+  const [hideAmounts, setHideAmounts] = useState(getHideAmounts())
+
+const toggleHide = () => {
+  const next = !hideAmounts
+  setHideAmounts(next)
+  saveHideAmounts(next)
+}
 
   const [form, setForm] = useState({
     name: '',
@@ -117,18 +134,17 @@ export default function Accounts() {
           </p>
         </div>
         <button
-          onClick={openCreate}
-          className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition"
-        >
-          <Plus size={18} />
-          Add Account
-        </button>
+  onClick={toggleHide}
+  className="px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+>
+  {hideAmounts ? 'Show amounts' : 'Hide amounts'}
+</button>
       </div>
 
       {/* Total Balance */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5">
         <p className="text-sm text-slate-500 dark:text-slate-400 mb-1">Total Balance</p>
-        <p className="text-3xl font-bold text-slate-800 dark:text-white">{formatMoney(totalBalance)}</p>
+        <p className="text-3xl font-bold text-slate-800 dark:text-white">{formatMoney(totalBalance, hideAmounts)}</p>
         <p className="text-xs text-slate-400 mt-1">{accounts.length} account{accounts.length !== 1 ? 's' : ''}</p>
       </div>
 
@@ -176,7 +192,7 @@ export default function Accounts() {
               <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <p className="text-xs text-slate-500 dark:text-slate-400 mb-0.5">Balance</p>
                 <p className="text-xl font-bold text-slate-800 dark:text-white">
-                  {formatMoney(account.balance)}
+                  {formatMoney(account.balance, hideAmounts)}
                 </p>
               </div>
             </div>

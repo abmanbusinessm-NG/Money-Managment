@@ -36,7 +36,18 @@ function load(key) {
   }
 }
 
-function formatMoney(value) {
+const HIDE_KEY = 'moneyflow_hide_amounts'
+
+function getHideAmounts() {
+  return localStorage.getItem(HIDE_KEY) === 'true'
+}
+
+function saveHideAmounts(value) {
+  localStorage.setItem(HIDE_KEY, value ? 'true' : 'false')
+}
+
+function formatMoney(value, hidden = false) {
+  if (hidden) return '••••'
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
@@ -51,6 +62,14 @@ export default function Dashboard() {
   const [accounts, setAccounts] = useState([])
   const [goals, setGoals] = useState([])
   const [loaded, setLoaded] = useState(false)
+const [hideAmounts, setHideAmounts] = useState(getHideAmounts())
+
+const toggleHide = () => {
+  const next = !hideAmounts
+  setHideAmounts(next)
+  saveHideAmounts(next)
+}
+  
 
   useEffect(() => {
     setTransactions(load(KEYS.transactions))
@@ -138,12 +157,20 @@ export default function Dashboard() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Dashboard</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-          Your personal money overview
-        </p>
-      </div>
+      <div className="flex items-center justify-between">
+  <div>
+    <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Dashboard</h1>
+    <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+      Your personal money overview
+    </p>
+  </div>
+  <button
+    onClick={toggleHide}
+    className="px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+  >
+    {hideAmounts ? 'Show amounts' : 'Hide amounts'}
+  </button>
+</div>
 
       {/* Top Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -154,7 +181,7 @@ export default function Dashboard() {
               <Wallet size={16} className="text-slate-500" />
             </div>
           </div>
-          <p className="text-2xl font-bold text-slate-800 dark:text-white">{formatMoney(totalBalance)}</p>
+          <p className="text-2xl font-bold text-slate-800 dark:text-white">{formatMoney(totalBalance, hideAmounts)}</p>
           <p className="text-xs text-slate-400 mt-1">All accounts</p>
         </div>
 
