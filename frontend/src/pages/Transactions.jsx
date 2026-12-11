@@ -61,6 +61,81 @@ export default function Transactions() {
     note: '',
     date: today.toISOString().split('T')[0],
   })
+  const ACCOUNTS_KEY = 'moneyflow_accounts'
+
+function loadAccounts() {
+  try {
+    const data = localStorage.getItem(ACCOUNTS_KEY)
+    return data ? JSON.parse(data) : []
+  } catch {
+    return []
+  }
+}
+
+function saveAccounts(list) {
+  localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list))
+}
+
+// Update account balance based on transaction
+function applyToAccount(type, amount) {
+  const accounts = loadAccounts()
+  const targetType = type === 'expense' ? 'mobile' : 'savings' // expense → mobile, income → savings
+  const index = accounts.findIndex((a) => a.type === targetType)
+
+  if (index === -1) {
+    // Create the account if it doesn't exist
+    const newAccount = {
+      id: Date.now(),
+      name: targetType === 'mobile' ? 'Mobile Banking' : 'Savings',
+      type: targetType,
+      balance: type === 'income' ? Math.abs(amount) : 0,
+      color: targetType === 'mobile' ? '#8b5cf6' : '#3b82f6',
+    }
+    if (type === 'expense') {
+      newAccount.balance = -Math.abs(amount) // will show negative if no money yet
+    }
+    saveAccounts([newAccount, ...accounts])
+    return
+  }
+
+  const updated = [...accounts]
+  if (type === 'income') {
+    updated[index] = {
+      ...updated[index],
+      balance: (Number(updated[index].balance) || 0) + Math.abs(amount),
+    }
+  } else {
+    updated[index] = {
+      ...updated[index],
+      balance: (Number(updated[index].balance) || 0) - Math.abs(amount),
+    }
+  }
+  saveAccounts(updated)
+}
+
+// Reverse a previous transaction effect (for edit / delete)
+function reverseFromAccount(type, amount) {
+  const accounts = loadAccounts()
+  const targetType = type === 'expense' ? 'mobile' : 'savings'
+  const index = accounts.findIndex((a) => a.type === targetType)
+  if (index === -1) return
+
+  const updated = [...accounts]
+  if (type === 'income') {
+    // was income → remove it
+    updated[index] = {
+      ...updated[index],
+      balance: (Number(updated[index].balance) || 0) - Math.abs(amount),
+    }
+  } else {
+    // was expense → add it back
+    updated[index] = {
+      ...updated[index],
+      balance: (Number(updated[index].balance) || 0) + Math.abs(amount),
+    }
+  }
+  saveAccounts(updated)
+}
 
   // Load from localStorage when page opens
   useEffect(() => {
@@ -207,46 +282,58 @@ export default function Transactions() {
   }
 
   const handleSubmit = (e) => {
-    e.preventDefault()
-    if (!form.title || !form.amount || !form.category) return
+  e.preventDefault()
+  if (!form.title || !form.amount || !form.category) return
 
-    const amount =
-      form.type === 'expense'
-        ? -Math.abs(Number(form.amount))
-        : Math.abs(Number(form.amount))
+  const amount =
+    form.type === 'expense'
+      ? -Math.abs(Number(form.amount))
+      : Math.abs(Number(form.amount))
 
-    if (editingId) {
-      setTransactions((prev) =>
-        prev.map((t) =>
-          t.id === editingId
-            ? {
-                ...t,
-                title: form.title,
-                category: form.category,
-                amount,
-                type: form.type,
-                date: form.date,
-                note: form.note,
-              }
-            : t
-        )
-      )
-    } else {
-      const newTx = {
-        id: Date.now(),
-        title: form.title,
-        category: form.category,
-        amount,
-        type: form.type,
-        date: form.date,
-        note: form.note,
-      }
-      setTransactions((prev) => [newTx, ...prev])
+  if (editingId) {
+    // Find old transaction to reverse its effect
+    const oldTx = transactions.find((t) => t.id === editingId)
+    if (oldTx) {
+      reverseFromAccount(oldTx.type, oldTx.amount)
     }
 
-    setShowModal(false)
-    resetForm()
+    // Apply new effect
+    applyToAccount(form.type, amount)
+
+    setTransactions((prev) =>
+      prev.map((t) =>
+        t.id === editingId
+          ? {
+              ...t,
+              title: form.title,
+              category: form.category,
+              amount,
+              type: form.type,
+              date: form.date,
+              note: form.note,
+            }
+          : t
+      )
+    )
+  } else {
+    // New transaction
+    applyToAccount(form.type, amount)
+
+    const newTx = {
+      id: Date.now(),
+      title: form.title,
+      category: form.category,
+      amount,
+      type: form.type,
+      date: form.date,
+      note: form.note,
+    }
+    setTransactions((prev) => [newTx, ...prev])
   }
+
+  setShowModal(false)
+  resetForm()
+}
 
   return (
     <div className="space-y-6">
